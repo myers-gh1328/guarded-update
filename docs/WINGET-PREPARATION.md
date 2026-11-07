@@ -32,6 +32,8 @@ preparation remains excluded. Installer downloads and OS updates stay separate.
 The native worker has a 120-second deadline, bounded input/output, and no incoming
 service or scheduled task. It strips ambient secret-looking environment variables
 and SSH/askpass handles while preserving Windows account and module context.
+Worker output is drained incrementally: stdout is limited to 8 MiB of UTF-8 and
+stderr to 65,536 characters. Exceeding either limit terminates the worker.
 
 ## Local policy and requests
 
