@@ -46,6 +46,32 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(result['size'],len(binary.read_bytes()))
             finally:os.close(fd)
 
+    def test_admits_the_build_dir_layout_and_copies_it_to_deps(self):
+        # Cargo 1.100 made the new build-dir layout permanent: test binaries
+        # stay in debug/build/<package>/<hash>/out, not debug/deps.
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);target=root/'target';out=target/'debug'/'build'/'guarded-update'/'0123456789abcdef'/'out'
+            out.mkdir(parents=True,mode=0o700)
+            for d in (target,target/'debug',target/'debug'/'build',target/'debug'/'build'/'guarded-update',out.parent,out):d.chmod(0o700)
+            binary=out/'command_center_inventory-0123456789abcdef';binary.write_bytes(b'synthetic test binary');binary.chmod(0o555)
+            repo=root/'source';repo.mkdir()
+            event=dict(self.event,package_id='path+'+repo.as_uri()+'#guarded-update@0.1.10',manifest_path=str(repo/'Cargo.toml'),
+                target={'name':'command-center-inventory','kind':['bin'],'src_path':str(repo/'src/inventory_main.rs')},executable=str(binary))
+            fd=os.open(target,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                result=admit(self.lines(event,{'reason':'build-finished','success':True}),repo,target,fd,os.getuid())
+            finally:os.close(fd)
+            copy=target/'debug'/'deps'/'command_center_inventory-0123456789abcdef'
+            self.assertEqual(copy.read_bytes(),b'synthetic test binary')
+            self.assertEqual(result['sha256'],hashlib.sha256(b'synthetic test binary').hexdigest())
+            self.assertEqual(result['name'],copy.name)
+            self.assertEqual(os.stat(copy).st_nlink,1)
+            self.assertTrue(os.stat(copy).st_mode&0o111)
+
+    def test_build_dir_layout_hash_must_match_the_binary_name(self):
+        wrong=str(self.target/'debug'/'build'/'guarded-update'/'fedcba9876543210'/'out'/'command_center_inventory-0123456789abcdef')
+        with self.assertRaises(ValueError):self.check(self.lines(dict(self.event,executable=wrong),{'reason':'build-finished','success':True}))
+
     def test_selection_rejects_ambiguous_inexact_or_unfinished_cargo_output(self):
         done={'reason':'build-finished','success':True}
         for field,value in [('fresh',True),('package_id','different'),('features',['default','inventory-agent']),
