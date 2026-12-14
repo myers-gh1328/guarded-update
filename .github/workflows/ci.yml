@@ -76,6 +76,7 @@ jobs:
           name: command-center-inventory-macos
           path: dist/command-center-inventory-*
           if-no-files-found: error
+          retention-days: 3
 
   inventory-refresh-storage:
     name: Native isolated inventory storage containment
@@ -110,7 +111,7 @@ jobs:
           name: native-rust-parent-fixture-build
           path: ${{ runner.temp }}/inventory-rust-parent/manifest.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: command-center-inventory-metadata-helper-source-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -119,27 +120,31 @@ jobs:
             ${{ runner.temp }}/inventory-helper-source/helper-*/command-center-inventory-metadata-helper.tar.gz.sha256
           if-no-files-found: error
           compression-level: 0
-          retention-days: 90
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: native-inventory-refresh-readonly-observation-proof
           path: native-refresh-readonly-observation-proof.json
           if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: native-inventory-refresh-observation-proof
           path: native-refresh-observation-proof.json
           if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: native-inventory-refresh-apt-proof
           path: native-refresh-apt-proof.json
           if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: native-inventory-refresh-storage-proof
           path: native-refresh-storage-proof.json
           if-no-files-found: error
+          retention-days: 3
 
   inventory-refresh-physical-sample:
     name: Native reporter physical sample (experimental)
@@ -167,6 +172,7 @@ jobs:
           name: native-reporter-physical-sample-proof
           path: native-reporter-physical-sample-proof.json
           if-no-files-found: error
+          retention-days: 3
 
   inventory-held-fd-parent:
     name: Synthetic held-FD ReporterParent admission
@@ -192,6 +198,7 @@ jobs:
           name: native-held-fd-parent-proof
           path: native-held-fd-parent-proof.json
           if-no-files-found: error
+          retention-days: 3
 
   inventory-cross-uid-cas:
     name: Synthetic cross-UID journal admission (${{ matrix.mode }})
@@ -223,6 +230,7 @@ jobs:
           name: native-cross-uid-proof-${{ matrix.mode }}
           path: native-cross-uid-proof.json
           if-no-files-found: error
+          retention-days: 3
 
   inventory-public-marker:
     name: Synthetic cross-UID maintenance marker
@@ -245,6 +253,7 @@ jobs:
           name: native-public-marker-proof
           path: native-public-marker-proof.json
           if-no-files-found: error
+          retention-days: 3
 
   windows-discovery:
     name: Native Windows provider discovery contract
@@ -348,30 +357,35 @@ jobs:
           name: guarded-update-arm64-executor
           path: multiarch-dist/*_arm64.deb
           if-no-files-found: error
+          retention-days: 3
       - name: Preserve amd64 executor package
         uses: actions/upload-artifact@v4
         with:
           name: guarded-update-amd64-executor
           path: multiarch-dist/*_amd64.deb
           if-no-files-found: error
+          retention-days: 3
       - name: Preserve opt-in ARMv6 executor package
         uses: actions/upload-artifact@v4
         with:
           name: guarded-update-armv6-executor
           path: armv6-dist/*.deb
           if-no-files-found: error
+          retention-days: 3
       - name: Preserve separate Linux inventory artifacts
         uses: actions/upload-artifact@v4
         with:
           name: command-center-inventory-linux
           path: inventory-dist/*.tar.gz*
           if-no-files-found: error
+          retention-days: 3
       - name: Upload explicit opt-in ARMv7 packages
         uses: actions/upload-artifact@v4
         with:
           name: guarded-update-armhf-packages
           path: dist/*.deb
           if-no-files-found: error
+          retention-days: 3
 
   apt-hook:
     name: Disposable Linux APT rejection hook
