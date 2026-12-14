@@ -93,6 +93,7 @@ jobs:
             dist/*.tar.gz
             dist/*.tar.gz.sha256
           if-no-files-found: error
+          retention-days: 3
 
   publish:
     name: Publish GitHub release

@@ -57,12 +57,43 @@ def _select(raw,repo,target):
             candidate.get('kind')==['bin'] and candidate.get('src_path')==str(repo/'src'/'inventory_main.rs') and
             type(item.get('profile')) is dict and item['profile'].get('test') is True and
             item.get('features')==['inventory-agent'] and item.get('fresh') is False)
-        path=item.get('executable');require(type(path) is str and path.startswith(str(target/'debug'/'deps')+'/'))
-        name=path[len(str(target/'debug'/'deps'))+1:]
-        require(re.fullmatch(r'command_center_inventory-[0-9a-f]{16}',name) is not None and
-            path==str(target/'debug'/'deps'/name))
-        selected.append(name)
+        path=item.get('executable');require(type(path) is str)
+        name=path.rsplit('/',1)[-1]
+        require(re.fullmatch(r'command_center_inventory-[0-9a-f]{16}',name) is not None)
+        # Cargo before 1.100: debug/deps; from 1.100 (build-dir layout, now
+        # always on): debug/build/<package>/<hash>/out with the name's hash
+        layouts=(('debug','deps'),('debug','build','guarded-update',name[-16:],'out'))
+        parts=next((p for p in layouts if path==str(target.joinpath(*p,name))),None)
+        require(parts is not None)
+        selected.append((parts,name))
     require(finished and len(selected)==1);return selected[0]
+
+
+def _copy_to_deps(debug,source,name,owner,size,sha256):
+    """New build-dir layout: a fresh copy in debug/deps, where the rest of the
+    chain reads it; same bytes (checked), one link, owner-only directory."""
+    fds=[]
+    try:
+        try:os.mkdir('deps',0o700,dir_fd=debug)
+        except FileExistsError:pass
+        deps=os.open('deps',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=debug);fds.append(deps)
+        identity=_dir(os.fstat(deps),owner);require(identity==_dir(os.stat('deps',dir_fd=debug,follow_symlinks=False),owner))
+        out=os.open(name,os.O_RDWR|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_NONBLOCK,0o700,dir_fd=deps);fds.append(out)
+        os.lseek(source,0,os.SEEK_SET);digest=hashlib.sha256();copied=0
+        while True:
+            chunk=os.read(source,min(65536,LIMIT+1-copied))
+            if not chunk:break
+            copied+=len(chunk);require(copied<=size);digest.update(chunk)
+            view=memoryview(chunk)
+            while view:
+                n=os.write(out,view);require(n>0);view=view[n:]
+        require(copied==size and digest.hexdigest()==sha256)
+        os.fchmod(out,0o500);os.fsync(out);info=os.fstat(out)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==owner and info.st_nlink==1 and info.st_size==size and
+            _metadata(info)==_metadata(os.stat(name,dir_fd=deps,follow_symlinks=False)))
+        os.fsync(deps)
+    finally:
+        for fd in reversed(fds):os.close(fd)
 
 
 def admit(raw,repo,target,target_fd,owner):
@@ -70,11 +101,11 @@ def admit(raw,repo,target,target_fd,owner):
     descriptors=[];failed=False;result=None
     try:
         require(type(owner) is int and owner>=0 and type(target_fd) is int)
-        name=_select(raw,repo,target)
+        parts,name=_select(raw,repo,target)
         root=os.dup(target_fd);descriptors.append(root);root_info=os.fstat(root);root_id=_dir(root_info,owner)
         require(_dir(os.stat(target,follow_symlinks=False),owner)==root_id)
         refs=[];parent=root
-        for part in ('debug','deps'):
+        for part in parts:
             child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
             descriptors.append(child);info=os.fstat(child);identity=_dir(info,owner)
             require(_dir(os.stat(part,dir_fd=parent,follow_symlinks=False),owner)==identity)
@@ -93,6 +124,7 @@ def admit(raw,repo,target,target_fd,owner):
         for parent,part,child,identity in refs:
             require(_dir(os.fstat(child),owner)==identity==_dir(os.stat(part,dir_fd=parent,follow_symlinks=False),owner))
         require(_dir(os.fstat(root),owner)==root_id==_dir(os.stat(target,follow_symlinks=False),owner))
+        if parts!=('debug','deps'):_copy_to_deps(refs[0][2],fd,name,owner,size,digest.hexdigest())
         result=dict(name=name,size=size,sha256=digest.hexdigest())
     except BaseException:failed=True
     finally:
