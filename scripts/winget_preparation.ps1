@@ -207,7 +207,13 @@ function Invoke-WinGetBoundedWorker {
                     $errRead=$child.StandardError.ReadAsync($errBuffer,0,$errBuffer.Length)
                 }
             }
-            if(-not $progress) {Start-Sleep -Milliseconds 5}
+            if(-not $progress) {
+                # Wake as soon as data arrives: a sleep per read is too slow on Windows pipes.
+                $waitMs=[int][Math]::Max(1,[Math]::Min(1000,$TimeoutMs-$timer.ElapsedMilliseconds))
+                $pending=[Threading.Tasks.Task[]]@(if(-not $outDone) {$outRead}; if(-not $errDone) {$errRead})
+                if($pending.Length -gt 0) {[void][Threading.Tasks.Task]::WaitAny($pending,$waitMs)}
+                else {[void]$child.WaitForExit($waitMs)}
+            }
         }
         $result=$output.ToString()
         if($child.ExitCode -ne 0 -or [Text.Encoding]::UTF8.GetByteCount($result) -gt 8MB) {throw 'native_preparation_unavailable'}
