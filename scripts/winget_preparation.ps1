@@ -180,18 +180,52 @@ function Invoke-WinGetBoundedWorker {
     }
     $child=[Diagnostics.Process]::Start($start)
     try {
-        $output=$child.StandardOutput.ReadToEndAsync()
-        $errors=$child.StandardError.ReadToEndAsync()
-        if(-not $child.WaitForExit($TimeoutMs)) {
+        $output=[Text.StringBuilder]::new(); $outputBytes=0; $errorCount=0
+        $outBuffer=[char[]]::new(4096); $errBuffer=[char[]]::new(4096)
+        $outRead=$child.StandardOutput.ReadAsync($outBuffer,0,$outBuffer.Length)
+        $errRead=$child.StandardError.ReadAsync($errBuffer,0,$errBuffer.Length)
+        $outDone=$false; $errDone=$false; $timer=[Diagnostics.Stopwatch]::StartNew()
+        while(-not ($outDone -and $errDone -and $child.HasExited)) {
+            $progress=$false
+            if($timer.ElapsedMilliseconds -ge $TimeoutMs) {throw 'native_preparation_timeout'}
+            if(-not $outDone -and $outRead.IsCompleted) {
+                $progress=$true
+                $count=$outRead.GetAwaiter().GetResult()
+                if($count -eq 0) {$outDone=$true} else {
+                    $outputBytes+=[Text.Encoding]::UTF8.GetByteCount($outBuffer,0,$count)
+                    if($outputBytes -gt 8MB) {throw 'native_preparation_output_limit'}
+                    [void]$output.Append($outBuffer,0,$count)
+                    $outRead=$child.StandardOutput.ReadAsync($outBuffer,0,$outBuffer.Length)
+                }
+            }
+            if(-not $errDone -and $errRead.IsCompleted) {
+                $progress=$true
+                $count=$errRead.GetAwaiter().GetResult()
+                if($count -eq 0) {$errDone=$true} else {
+                    $errorCount+=$count
+                    if($errorCount -gt 65536) {throw 'native_preparation_output_limit'}
+                    $errRead=$child.StandardError.ReadAsync($errBuffer,0,$errBuffer.Length)
+                }
+            }
+            if(-not $progress) {
+                # Wake as soon as data arrives: a sleep per read is too slow on Windows pipes.
+                $waitMs=[int][Math]::Max(1,[Math]::Min(1000,$TimeoutMs-$timer.ElapsedMilliseconds))
+                $pending=[Threading.Tasks.Task[]]@(if(-not $outDone) {$outRead}; if(-not $errDone) {$errRead})
+                if($pending.Length -gt 0) {[void][Threading.Tasks.Task]::WaitAny($pending,$waitMs)}
+                else {[void]$child.WaitForExit($waitMs)}
+            }
+        }
+        $result=$output.ToString()
+        if($child.ExitCode -ne 0 -or [Text.Encoding]::UTF8.GetByteCount($result) -gt 8MB) {throw 'native_preparation_unavailable'}
+        return $result.Trim()
+    } catch {
+        $failure=$_.Exception
+        if(-not $child.HasExited) {
             $child.Kill($true)
             if(-not $child.WaitForExit(1000)) {throw 'native_worker_cleanup_unconfirmed'}
-            $failure=[TimeoutException]::new('native_preparation_timeout')
-            $failure.Data['child_id']=$child.Id
-            throw $failure
         }
-        if(-not $output.Wait(1000) -or -not $errors.Wait(1000)) {throw 'native_preparation_output_unavailable'}
-        if($child.ExitCode -ne 0 -or [Text.Encoding]::UTF8.GetByteCount($output.Result) -gt 8MB) {throw 'native_preparation_unavailable'}
-        return $output.Result.Trim()
+        $failure.Data['child_id']=$child.Id
+        throw $failure
     } finally {$child.Dispose()}
 }
 if($MyInvocation.InvocationName -ne '.') {

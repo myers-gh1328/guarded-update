@@ -131,6 +131,46 @@ class WingetPreparationTests(unittest.TestCase):
         self.assertFalse(result['alive'])
         self.assertLess(result['elapsed'], 3)
 
+    def test_worker_stops_when_output_exceeds_limit_before_deadline(self):
+        result = self.ps(r"""
+        $script=Join-Path ([IO.Path]::GetTempPath()) ('winget-output-'+[guid]::NewGuid()+'.ps1')
+        try {
+          [IO.File]::WriteAllText($script, 'param([switch]$NativeWorker,[string]$Mode,[string]$PolicyPath,[string]$RequestPath); [Console]::Out.Write(("x" * 9000000)); [Console]::Out.Flush(); Start-Sleep -Seconds 20')
+          $timer=[Diagnostics.Stopwatch]::StartNew()
+          try {Invoke-WinGetBoundedWorker -Script $script -Operation prepare -Policy ignored -Request ignored -Snapshot '' -TimeoutMs 5000; throw 'limit not enforced'}
+          catch {
+            $alive=$true
+            try {[void][Diagnostics.Process]::GetProcessById([int]$_.Exception.Data['child_id'])} catch {$alive=$false}
+            @{message=$_.Exception.Message;alive=$alive;elapsed=$timer.Elapsed.TotalSeconds} | ConvertTo-Json -Compress
+          }
+        } finally {Remove-Item -LiteralPath $script -Force}
+        """)
+        self.assertEqual(result['message'], 'native_preparation_output_limit')
+        self.assertFalse(result['alive'])
+        self.assertLess(result['elapsed'], 4)
+
+    def test_worker_stops_when_stderr_exceeds_limit(self):
+        result = self.ps(r"""
+        $script=Join-Path ([IO.Path]::GetTempPath()) ('winget-stderr-'+[guid]::NewGuid()+'.ps1')
+        try {
+          [IO.File]::WriteAllText($script, 'param([switch]$NativeWorker,[string]$Mode,[string]$PolicyPath,[string]$RequestPath); [Console]::Error.Write(("x" * 70000)); [Console]::Error.Flush(); Start-Sleep -Seconds 20')
+          try {Invoke-WinGetBoundedWorker -Script $script -Operation prepare -Policy ignored -Request ignored -Snapshot '' -TimeoutMs 5000; throw 'limit not enforced'}
+          catch {@{message=$_.Exception.Message} | ConvertTo-Json -Compress}
+        } finally {Remove-Item -LiteralPath $script -Force}
+        """)
+        self.assertEqual(result['message'], 'native_preparation_output_limit')
+
+    def test_worker_applies_stdout_limit_to_utf8_bytes(self):
+        result = self.ps(r"""
+        $script=Join-Path ([IO.Path]::GetTempPath()) ('winget-utf8-'+[guid]::NewGuid()+'.ps1')
+        try {
+          [IO.File]::WriteAllText($script, 'param([switch]$NativeWorker,[string]$Mode,[string]$PolicyPath,[string]$RequestPath); [Console]::Out.Write(([char]0x20ac).ToString() * 3000000); [Console]::Out.Flush(); Start-Sleep -Seconds 20')
+          try {Invoke-WinGetBoundedWorker -Script $script -Operation prepare -Policy ignored -Request ignored -Snapshot '' -TimeoutMs 5000; throw 'limit not enforced'}
+          catch {@{message=$_.Exception.Message} | ConvertTo-Json -Compress}
+        } finally {Remove-Item -LiteralPath $script -Force}
+        """)
+        self.assertEqual(result['message'], 'native_preparation_output_limit')
+
     def test_input_reader_rejects_oversized_and_malformed_json(self):
         result = self.ps(r"""
         $file=Join-Path ([IO.Path]::GetTempPath()) ('winget-input-'+[guid]::NewGuid()+'.json')
