@@ -71,7 +71,7 @@ jobs:
       - name: Build co-installable macOS inventory archive
         if: matrix.profile == 'inventory-agent' && matrix.platform.target == 'aarch64-apple-darwin'
         run: bash scripts/package-inventory.sh aarch64-apple-darwin dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.profile == 'inventory-agent' && matrix.platform.target == 'aarch64-apple-darwin'
         with:
           name: command-center-inventory-macos
@@ -109,13 +109,13 @@ jobs:
       - name: Verify actual read-only native observation sandbox
         run: |
           sudo /usr/bin/systemd-run --quiet --wait --collect --pipe --unit=command-center-inventory-readonly-proof --property=ProtectSystem=strict --property=RuntimeMaxSec=30 --property=Restart=no --setenv=GITHUB_ACTIONS=true --setenv=GUARDED_UPDATE_NATIVE_READONLY_PROOF=1 /usr/bin/python3 -B "$GITHUB_WORKSPACE/tests/native_inventory_refresh_observation.py" > native-refresh-readonly-observation-proof.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-rust-parent-fixture-build
           path: ${{ runner.temp }}/inventory-rust-parent/manifest.json
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: command-center-inventory-metadata-helper-source-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -124,25 +124,25 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-inventory-refresh-readonly-observation-proof
           path: native-refresh-readonly-observation-proof.json
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-inventory-refresh-observation-proof
           path: native-refresh-observation-proof.json
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-inventory-refresh-apt-proof
           path: native-refresh-apt-proof.json
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-inventory-refresh-storage-proof
           path: native-refresh-storage-proof.json
@@ -172,7 +172,7 @@ jobs:
         run: |
           archive_commit="$(git --no-replace-objects rev-parse --verify 'HEAD^{commit}')"
           sudo --preserve-env=GITHUB_ACTIONS,GUARDED_UPDATE_NATIVE_BARRIER_PROOF python3 -B tests/native_inventory_refresh_apt.py "$RUNNER_TEMP/inventory-helper-source/helper-$archive_commit/command-center-inventory-metadata-helper.tar.gz" > native-reporter-physical-sample-proof.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-reporter-physical-sample-proof
           path: native-reporter-physical-sample-proof.json
@@ -200,7 +200,7 @@ jobs:
         run: |
           archive_commit="$(git --no-replace-objects rev-parse --verify 'HEAD^{commit}')"
           sudo --preserve-env=GITHUB_ACTIONS python3 -B tests/native_inventory_exec_parent.py "$RUNNER_TEMP/inventory-helper-source/helper-$archive_commit/command-center-inventory-metadata-helper.tar.gz" > native-held-fd-parent-proof.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-held-fd-parent-proof
           path: native-held-fd-parent-proof.json
@@ -234,7 +234,7 @@ jobs:
         run: |
           archive_commit="$(git --no-replace-objects rev-parse --verify 'HEAD^{commit}')"
           sudo --preserve-env=GITHUB_ACTIONS,GUARDED_UPDATE_CROSS_UID_MODE python3 -B tests/native_inventory_cross_uid.py "$RUNNER_TEMP/inventory-helper-source/helper-$archive_commit/command-center-inventory-metadata-helper.tar.gz" > native-cross-uid-proof.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-cross-uid-proof-${{ matrix.mode }}
           path: native-cross-uid-proof.json
@@ -257,7 +257,7 @@ jobs:
         run: |
           archive_commit="$(git --no-replace-objects rev-parse --verify 'HEAD^{commit}')"
           sudo --preserve-env=GITHUB_ACTIONS python3 -B tests/native_inventory_maintenance_public.py "$RUNNER_TEMP/inventory-helper-source/helper-$archive_commit/command-center-inventory-metadata-helper.tar.gz" > native-public-marker-proof.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-public-marker-proof
           path: native-public-marker-proof.json
@@ -362,35 +362,35 @@ jobs:
           bash scripts/test-executor-multiarch.sh multiarch-dist arm64
           bash scripts/test-executor-multiarch.sh multiarch-dist amd64
       - name: Preserve arm64 executor package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: guarded-update-arm64-executor
           path: multiarch-dist/*_arm64.deb
           if-no-files-found: error
           retention-days: 3
       - name: Preserve amd64 executor package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: guarded-update-amd64-executor
           path: multiarch-dist/*_amd64.deb
           if-no-files-found: error
           retention-days: 3
       - name: Preserve opt-in ARMv6 executor package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: guarded-update-armv6-executor
           path: armv6-dist/*.deb
           if-no-files-found: error
           retention-days: 3
       - name: Preserve separate Linux inventory artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: command-center-inventory-linux
           path: inventory-dist/*.tar.gz*
           if-no-files-found: error
           retention-days: 3
       - name: Upload explicit opt-in ARMv7 packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: guarded-update-armhf-packages
           path: dist/*.deb
